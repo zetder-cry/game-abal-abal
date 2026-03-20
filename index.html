@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>MONSTER SHOOTER - Top Down Survival</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+        }
+
+        body {
+            background: linear-gradient(145deg, #0a0f1e 0%, #0c1222 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: 'Courier New', 'Monaco', monospace;
+        }
+
+        .game-container {
+            background: #000000aa;
+            border-radius: 32px;
+            padding: 20px;
+            box-shadow: 0 20px 35px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.1);
+        }
+
+        canvas {
+            display: block;
+            margin: 0 auto;
+            border-radius: 20px;
+            box-shadow: 0 0 0 3px #2e3b4e, 0 10px 25px rgba(0,0,0,0.5);
+            cursor: crosshair;
+        }
+
+        .ui-panel {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 16px;
+            padding: 12px 20px;
+            background: #0f172ad9;
+            backdrop-filter: blur(4px);
+            border-radius: 60px;
+            border: 1px solid #2d3a5e;
+            color: #f0f3fa;
+            text-shadow: 0 2px 2px black;
+            font-weight: bold;
+        }
+
+        .stats {
+            display: flex;
+            gap: 32px;
+            flex-wrap: wrap;
+        }
+
+        .stat {
+            background: #010a1f;
+            padding: 6px 16px;
+            border-radius: 32px;
+            display: flex;
+            gap: 8px;
+            align-items: baseline;
+            box-shadow: inset 0 1px 3px #00000055, 0 2px 3px #ffffff1a;
+        }
+
+        .stat-label {
+            font-size: 0.9rem;
+            letter-spacing: 1px;
+            color: #7f8fa4;
+        }
+
+        .stat-value {
+            font-size: 1.6rem;
+            font-weight: bold;
+            color: #ffd966;
+            line-height: 1;
+        }
+
+        .weapon-selector {
+            display: flex;
+            gap: 12px;
+            background: #00000066;
+            padding: 5px 15px;
+            border-radius: 40px;
+        }
+
+        .weapon-btn {
+            background: #1e2a3a;
+            border: none;
+            color: white;
+            font-family: monospace;
+            font-weight: bold;
+            padding: 6px 14px;
+            border-radius: 30px;
+            cursor: pointer;
+            transition: all 0.1s ease;
+            font-size: 0.8rem;
+            box-shadow: 0 2px 4px black;
+        }
+
+        .weapon-btn.active {
+            background: #f5a623;
+            color: #1e1a0c;
+            box-shadow: 0 0 8px #f5a623;
+            border: 1px solid #ffdd99;
+        }
+
+        .weapon-btn.pistol { background: #2c5a6e; }
+        .weapon-btn.ak { background: #5c3e2c; }
+
+        .restart-btn {
+            background: #dc2626;
+            border: none;
+            font-family: monospace;
+            font-weight: bold;
+            padding: 6px 20px;
+            border-radius: 40px;
+            color: white;
+            cursor: pointer;
+            transition: 0.1s;
+        }
+
+        .restart-btn:hover, .weapon-btn:hover {
+            transform: scale(1.02);
+            filter: brightness(1.1);
+        }
+
+        @keyframes pulse {
+            0% { opacity: 0.7; text-shadow: 0 0 0px red;}
+            100% { opacity: 1; text-shadow: 0 0 6px red;}
+        }
+        .low-hp {
+            color: #ff7777;
+            animation: pulse 0.8s infinite alternate;
+        }
+    </style>
+</head>
+<body>
+<div>
+    <div class="game-container">
+        <canvas id="gameCanvas" width="1000" height="600"></canvas>
+        <div class="ui-panel">
+            <div class="stats">
+                <div class="stat"><span class="stat-label">❤️ HP</span><span id="hpValue" class="stat-value">100</span></div>
+                <div class="stat"><span class="stat-label">🔫 AMMO</span><span id="ammoValue" class="stat-value">∞</span></div>
+                <div class="stat"><span class="stat-label">💀 KILLS</span><span id="scoreValue" class="stat-value">0</span></div>
+                <div class="stat"><span class="stat-label">🌊 WAVE</span><span id="waveValue" class="stat-value">1</span></div>
+            </div>
+            <div class="weapon-selector">
+                <button id="pistolBtn" class="weapon-btn pistol active">🔫 PISTOL</button>
+                <button id="akBtn" class="weapon-btn ak">🔫 AK-47</button>
+            </div>
+            <button id="restartButton" class="restart-btn">🔄 RESTART</button>
+        </div>
+        <div style="font-size: 12px; text-align: center; margin-top: 10px; color:#6a7c9e;">
+            🖱️ [Mouse] gerakkan & klik kiri tembak | 🔫 Ganti senjata: P atau klik tombol
+        </div>
+    </div>
+</div>
+
+<script>
+    (function(){
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const W = 1000, H = 600;
+        function createMonsterSprite(color, eyeColor, hornColor) {
+            const offCanvas = document.createElement('canvas');
+            offCanvas.width = 64;
+            offCanvas.height = 64;
+            const offCtx = offCanvas.getContext('2d');
+            offCtx.beginPath();
+            offCtx.arc(32, 32, 26, 0, Math.PI*2);
+            offCtx.fillStyle = color;
+            offCtx.fill();
+            offCtx.strokeStyle = '#1a1a2e';
+            offCtx.lineWidth = 2;
+            offCtx.stroke();
+
+            offCtx.fillStyle = 'white';
+            offCtx.beginPath();
+            offCtx.arc(22, 24, 6, 0, Math.PI*2);
+            offCtx.fill();
+            offCtx.beginPath();
+            offCtx.arc(42, 24, 6, 0, Math.PI*2);
+            offCtx.fill();
+            offCtx.fillStyle = eyeColor;
+            offCtx.beginPath();
+            offCtx.arc(22, 24, 3, 0, Math.PI*2);
+            offCtx.fill();
+            offCtx.beginPath();
+            offCtx.arc(42, 24, 3, 0, Math.PI*2);
+            offCtx.fill();
+
+            offCtx.beginPath();
+            offCtx.strokeStyle = '#111';
+            offCtx.lineWidth = 3;
+            offCtx.moveTo(15, 16);
+            offCtx.lineTo(25, 18);
+            offCtx.stroke();
+            offCtx.moveTo(49, 16);
+            offCtx.lineTo(39, 18);
+            offCtx.stroke();
+ 
+            offCtx.fillStyle = hornColor;
+            offCtx.beginPath();
+            offCtx.moveTo(20, 8);
+            offCtx.lineTo(28, 2);
+            offCtx.lineTo(32, 10);
+            offCtx.fill();
+            offCtx.beginPath();
+            offCtx.moveTo(44, 8);
+            offCtx.lineTo(36, 2);
+            offCtx.lineTo(40, 10);
+            offCtx.fill();
+            
+            offCtx.beginPath();
+            offCtx.arc(32, 38, 8, 0.1, Math.PI - 0.1);
+            offCtx.stroke();
+            return offCanvas;
+        }
+        
+        const monsterImages = [
+            createMonsterSprite('#4a2a2a', '#ff6666', '#8b5a2b'),
+            createMonsterSprite('#2a4a3a', '#66ff66', '#8b5a2b'),
+            createMonsterSprite('#3a2a6a', '#aa88ff', '#c97e3a'),
+            createMonsterSprite('#6a2a4a', '#ff88aa', '#bc6f2f')
+        ];
+        
+        function getRandomMonsterImage() {
+            return monsterImages[Math.floor(Math.random() * monsterImages.length)];
+        }
+        function generateMemeImage() {
+            const off = document.createElement('canvas');
+            off.width = 400;
+            off.height = 300;
+            const octx = off.getContext('2d');
+            octx.fillStyle = '#1a0c0c';
+            octx.fillRect(0,0,400,300);
+            octx.font = 'bold 32px "Courier New"';
+            octx.fillStyle = '#ff4444';
+            octx.fillText('💀 YOU LOSE 💀', 70, 80);
+            octx.font = '24px monospace';
+            octx.fillStyle = '#ffaa66';
+            octx.fillText('"SKILL ISSUE BRO"', 90, 150);
+            octx.font = '18px monospace';
+            octx.fillStyle = '#cccccc';
+            octx.fillText('anak tk lebih jago dari kamu', 110, 220);
+            return off;
+        }
+        
+        const memeDefeatImage = generateMemeImage();
+        
+        function generateVictoryImage() {
+            const off = document.createElement('canvas');
+            off.width = 450;
+            off.height = 300;
+            const octx = off.getContext('2d');
+            octx.fillStyle = '#142010';
+            octx.fillRect(0,0,450,300);
+            octx.font = 'bold 38px monospace';
+            octx.fillStyle = '#FFD966';
+            octx.fillText('🏆 VICTORY!', 110, 90);
+            octx.font = '22px monospace';
+            octx.fillStyle = '#aaffaa';
+            octx.fillText('gg banget bang', 110, 170);
+            octx.font = '18px monospace';
+            octx.fillStyle = '#FFA559';
+            octx.fillText('+ REWARD: chat ke whatsapp saja dan sertakan ss win', 80, 240);
+            return off;
+        }
+        const winImage = generateVictoryImage();
+        
+      
+        let gameRunning = true;
+        let victoryState = false;   // true jika menang
+        let gameOverFlag = false;    // true jika kalah
+        
+        let player = {
+            x: W/2,
+            y: H/2,
+            hp: 100,
+            maxHp: 100,
+            radius: 22,
+            invincibleFrames: 0,
+        };
+        
+        let monsters = [];
+        let bullets = [];
+        let score = 0;       // jumlah kill
+        let wave = 1;
+        let monstersToSpawn = 5;  // wave 1 spawn 5 monster
+        let monstersRemainingToSpawn = 5;
+        let waveInProgress = true;
+        let waveCooldown = 0;
+        
+        let currentWeapon = 'pistol'; 
+        let ammo = {
+            pistol: Infinity,
+            ak47: 150
+        };
+        let fireCooldown = 0;
+        const weaponStats = {
+            pistol: { damage: 12, cooldownMax: 12, color: '#ffcc88', size: 6 },
+            ak47: { damage: 28, cooldownMax: 24, color: '#dd8844', size: 8 }
+        };
+        
+        let mouseX = player.x, mouseY = player.y;
+    
+        function updateUI() {
+            document.getElementById('hpValue').innerText = Math.max(0, player.hp);
+            if (currentWeapon === 'pistol') document.getElementById('ammoValue').innerHTML = '∞';
+            else document.getElementById('ammoValue').innerHTML = ammo.ak47;
+            document.getElementById('scoreValue').innerText = score;
+            document.getElementById('waveValue').innerText = wave;
+            const hpSpan = document.getElementById('hpValue');
+            if(player.hp <= 30) hpSpan.classList.add('low-hp');
+            else hpSpan.classList.remove('low-hp');
+        }
+        
+        function spawnMonster() {
+            if(!gameRunning || victoryState || gameOverFlag) return;
+            if(monstersRemainingToSpawn <= 0) return;
+            let side = Math.floor(Math.random() * 4);
+            let x, y;
+            const padding = 40;
+            if(side === 0){ 
+                x = Math.random() * W;
+                y = -padding;
+            } else if(side === 2){ 
+                x = Math.random() * W;
+                y = H + padding;
+            } else if(side === 1){ 
+                x = W + padding;
+                y = Math.random() * H;
+            } else {
+                x = -padding;
+                y = Math.random() * H;
+            }
+            x = Math.min(Math.max(x, -30), W+30);
+            y = Math.min(Math.max(y, -30), H+30);
+            let baseHp = 25 + Math.floor(wave * 1.5);
+            let monsterHp = Math.min(baseHp, 120);
+            let speed = 1.2 + wave * 0.12;
+            speed = Math.min(speed, 3.2);
+            let monsterImg = getRandomMonsterImage();
+            monsters.push({
+                x: x, y: y, hp: monsterHp, maxHp: monsterHp,
+                radius: 24, speed: speed, image: monsterImg,
+                damage: 12 + Math.floor(wave/2)
+            });
+            monstersRemainingToSpawn--;
+        }
+        
+        function startWave() {
+            if(victoryState || gameOverFlag) return;
+            waveInProgress = true;
+            let baseCount = 4 + Math.floor(wave * 0.8);
+            monstersToSpawn = Math.min(baseCount, 22);
+            monstersRemainingToSpawn = monstersToSpawn;
+            // spawn langsung beberapa monster agar tidak kosong
+            for(let i=0; i<Math.min(3, monstersToSpawn); i++) spawnMonster();
+        }
+        
+        function checkWaveComplete() {
+            if(!gameRunning || victoryState || gameOverFlag) return;
+            if(monsters.length === 0 && monstersRemainingToSpawn === 0 && waveInProgress === true) {
+    
+                waveInProgress = false;
+               
+                let rewardAmmo = 25 + wave * 2;
+                ammo.ak47 = Math.min(ammo.ak47 + rewardAmmo, 300);
+                let healAmount = 10 + Math.floor(wave/2);
+                player.hp = Math.min(player.maxHp, player.hp + healAmount);
+                updateUI();
+    
+                if(wave >= 7) {
+                    victoryState = true;
+                    gameRunning = false;
+                    return;
+                }
+              
+                wave++;
+        
+                waveCooldown = 60;
+            }
+        }
+        
+        function updateWaveCooldown() {
+            if(waveCooldown > 0 && !waveInProgress && !victoryState && !gameOverFlag) {
+                waveCooldown--;
+                if(waveCooldown <= 0) {
+                   
+                    startWave();
+                }
+            }
+        }
+        
+        function shoot() {
+            if(!gameRunning || victoryState || gameOverFlag) return;
+            if(fireCooldown > 0) return;
+            let weapon = currentWeapon;
+            if(weapon === 'ak47' && ammo.ak47 <= 0) return; 
+            let stats = weaponStats[weapon];
+            let dx = mouseX - player.x;
+            let dy = mouseY - player.y;
+            let len = Math.hypot(dx, dy);
+            if(len < 0.001) len = 1;
+            let dirX = dx/len;
+            let dirY = dy/len;
+            bullets.push({
+                x: player.x, y: player.y, dirX: dirX, dirY: dirY,
+                life: 1, range: 550, speed: 9, damage: stats.damage,
+                radius: stats.size, color: stats.color
+            });
+            if(weapon === 'ak47') {
+                ammo.ak47--;
+                updateUI();
+            }
+            fireCooldown = stats.cooldownMax;
+        }
+        
+     
+        function updateGame() {
+            if(!gameRunning || victoryState || gameOverFlag) return;
+            
+            if(player.invincibleFrames > 0) player.invincibleFrames--;
+            
+            let moveX = 0, moveY = 0;
+            if(keys['KeyW'] || keys['ArrowUp']) moveY -= 1;
+            if(keys['KeyS'] || keys['ArrowDown']) moveY += 1;
+            if(keys['KeyA'] || keys['ArrowLeft']) moveX -= 1;
+            if(keys['KeyD'] || keys['ArrowRight']) moveX += 1;
+            if(moveX !== 0 || moveY !== 0){
+                let len = Math.hypot(moveX, moveY);
+                moveX /= len;
+                moveY /= len;
+            }
+            let moveSpeed = 5.2;
+            let newX = player.x + moveX * moveSpeed;
+            let newY = player.y + moveY * moveSpeed;
+            player.x = Math.min(Math.max(newX, 25 + 5), W - 25);
+            player.y = Math.min(Math.max(newY, 25 + 5), H - 25);
+            
+     
+            for(let i=0; i<bullets.length; i++){
+                let b = bullets[i];
+                b.x += b.dirX * b.speed;
+                b.y += b.dirY * b.speed;
+                let distTravel = Math.hypot(b.x - player.x, b.y - player.y);
+                if(distTravel > b.range || b.x < -100 || b.x > W+100 || b.y < -100 || b.y > H+100){
+                    bullets.splice(i,1);
+                    i--;
+                    continue;
+                }
+            }
+            
+
+            for(let i=0; i<monsters.length; i++){
+                let m = monsters[i];
+                let dx = player.x - m.x;
+                let dy = player.y - m.y;
+                let dist = Math.hypot(dx,dy);
+                if(dist > 0.01){
+                    let move = Math.min(m.speed, dist - (player.radius + m.radius - 2));
+                    if(move > 0){
+                        m.x += (dx/dist) * m.speed;
+                        m.y += (dy/dist) * m.speed;
+                    }
+                }
+                let collisionDist = player.radius + m.radius;
+                if(Math.hypot(player.x - m.x, player.y - m.y) < collisionDist && player.invincibleFrames === 0){
+                    player.hp -= m.damage;
+                    player.invincibleFrames = 25;
+                    updateUI();
+                    if(player.hp <= 0){
+                        gameRunning = false;
+                        gameOverFlag = true;
+                        return;
+                    }
+                }
+            }
+            
+            for(let i=0; i<bullets.length; i++){
+                let bullet = bullets[i];
+                let hitIndex = -1;
+                for(let j=0; j<monsters.length; j++){
+                    let mon = monsters[j];
+                    let distToMon = Math.hypot(bullet.x - mon.x, bullet.y - mon.y);
+                    if(distToMon < mon.radius){
+                        hitIndex = j;
+                        break;
+                    }
+                }
+                if(hitIndex !== -1){
+                    let target = monsters[hitIndex];
+                    target.hp -= bullet.damage;
+                    bullets.splice(i,1);
+                    i--;
+                    if(target.hp <= 0){
+                        monsters.splice(hitIndex,1);
+                        score++;
+                        updateUI();
+                        checkWaveComplete();
+                    }
+                }
+            }
+            
+           
+            if(waveInProgress && monstersRemainingToSpawn > 0 && Math.random() < 0.03){
+                spawnMonster();
+            }
+            updateWaveCooldown();
+          
+            if(fireCooldown > 0) fireCooldown--;
+        }
+        
+    
+        function draw() {
+            ctx.clearRect(0,0,W,H);
+            ctx.fillStyle = '#1a1f2f';
+            ctx.fillRect(0,0,W,H);
+            for(let i=0; i<W+20; i+=40){
+                ctx.beginPath();
+                ctx.strokeStyle = '#2e3b46';
+                ctx.lineWidth = 0.5;
+                ctx.moveTo(i,0);
+                ctx.lineTo(i,H);
+                ctx.stroke();
+                ctx.moveTo(0,i%H);
+                ctx.lineTo(W,i%H);
+                ctx.stroke();
+            }
+            
+            for(let m of monsters){
+                ctx.save();
+                ctx.shadowBlur = 8;
+                ctx.shadowColor = 'black';
+                let img = m.image;
+                if(img){
+                    ctx.drawImage(img, m.x-28, m.y-28, 56, 56);
+                } else {
+                    ctx.beginPath();
+                    ctx.arc(m.x, m.y, m.radius-2, 0, Math.PI*2);
+                    ctx.fillStyle = '#7a2e2e';
+                    ctx.fill();
+                }
+                let hpPercent = m.hp / m.maxHp;
+                ctx.fillStyle = '#aa2222';
+                ctx.fillRect(m.x-22, m.y-32, 44, 8);
+                ctx.fillStyle = '#44ff44';
+                ctx.fillRect(m.x-22, m.y-32, 44 * hpPercent, 8);
+                ctx.restore();
+            }
+            for(let b of bullets){
+                ctx.beginPath();
+                ctx.arc(b.x, b.y, b.radius-2, 0, Math.PI*2);
+                ctx.fillStyle = b.color;
+                ctx.fill();
+                ctx.shadowBlur = 4;
+            }
+            ctx.shadowBlur = 0;
+            ctx.beginPath();
+            ctx.arc(player.x, player.y, player.radius, 0, Math.PI*2);
+            ctx.fillStyle = '#5f9eff';
+            ctx.fill();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.fillStyle = 'white';
+            ctx.font = 'bold 24px monospace';
+            ctx.fillText('👤', player.x-14, player.y+12);
+            let angle = Math.atan2(mouseY - player.y, mouseX - player.x);
+            let tipX = player.x + Math.cos(angle) * 26;
+            let tipY = player.y + Math.sin(angle) * 26;
+            ctx.beginPath();
+            ctx.moveTo(player.x, player.y);
+            ctx.lineTo(tipX, tipY);
+            ctx.strokeStyle = currentWeapon === 'pistol' ? '#ffaa66' : '#dd7744';
+            ctx.lineWidth = 5;
+            ctx.stroke();
+            
+            ctx.font = 'bold 20monospace';
+            ctx.fillStyle = '#f5f9ff';
+            ctx.shadowBlur = 0;
+            if(currentWeapon === 'ak47') ctx.fillText(`AK-47: ${ammo.ak47}`, 20, 50);
+            else ctx.fillText(`PISTOL: ∞`, 20, 50);
+            
+            if(gameOverFlag){
+                ctx.globalAlpha = 0.85;
+                ctx.fillStyle = '#050b17';
+                ctx.fillRect(0,0,W,H);
+                ctx.globalAlpha = 1;
+                ctx.drawImage(memeDefeatImage, W/2-200, H/2-150, 400, 300);
+                ctx.font = '28px monospace';
+                ctx.fillStyle = '#ff7777';
+                ctx.fillText('KLIK RESTART UNTUK COBA LAGI', W/2-210, H-50);
+            } else if(victoryState){
+                ctx.globalAlpha = 0.9;
+                ctx.fillStyle = '#071a0f';
+                ctx.fillRect(0,0,W,H);
+                ctx.globalAlpha = 1;
+                ctx.drawImage(winImage, W/2-225, H/2-150, 450, 300);
+                ctx.font = '26px monospace';
+                ctx.fillStyle = '#facc15';
+                ctx.fillText('⭐ SELAMAT! MONSTER TAKLUKKAN ⭐', W/2-280, H-60);
+            }
+        }
+        
+        let keys = {
+            KeyW: false, KeyS: false, KeyA: false, KeyD: false,
+            ArrowUp: false, ArrowDown: false, ArrowLeft: false, ArrowRight: false
+        };
+        function handleKeyDown(e){
+            let code = e.code;
+            if(keys.hasOwnProperty(code)) keys[code] = true;
+            if(code === 'KeyP'){
+                e.preventDefault();
+                switchWeapon();
+            }
+            if(code === 'Space' || code === 'KeyF'){
+                e.preventDefault();
+                shoot();
+            }
+        }
+        function handleKeyUp(e){
+            let code = e.code;
+            if(keys.hasOwnProperty(code)) keys[code] = false;
+        }
+        function switchWeapon(){
+            if(!gameRunning || victoryState || gameOverFlag) return;
+            if(currentWeapon === 'pistol'){
+                currentWeapon = 'ak47';
+                document.getElementById('akBtn').classList.add('active');
+                document.getElementById('pistolBtn').classList.remove('active');
+            } else {
+                currentWeapon = 'pistol';
+                document.getElementById('pistolBtn').classList.add('active');
+                document.getElementById('akBtn').classList.remove('active');
+            }
+            updateUI();
+        }
+        
+        function restartGame(){
+            gameRunning = true;
+            gameOverFlag = false;
+            victoryState = false;
+            player = { x: W/2, y: H/2, hp: 100, maxHp: 100, radius: 22, invincibleFrames: 0 };
+            monsters = [];
+            bullets = [];
+            score = 0;
+            wave = 1;
+            monstersToSpawn = 5;
+            monstersRemainingToSpawn = 5;
+            waveInProgress = true;
+            waveCooldown = 0;
+            currentWeapon = 'pistol';
+            ammo = { pistol: Infinity, ak47: 150 };
+            fireCooldown = 0;
+            updateUI();
+            document.getElementById('pistolBtn').classList.add('active');
+            document.getElementById('akBtn').classList.remove('active');
+            startWave();
+        }
+        
+        function onMouseMove(e){
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = canvas.width / rect.width;
+            const scaleY = canvas.height / rect.height;
+            let canvasX = (e.clientX - rect.left) * scaleX;
+            let canvasY = (e.clientY - rect.top) * scaleY;
+            mouseX = Math.min(Math.max(canvasX, 0), W);
+            mouseY = Math.min(Math.max(canvasY, 0), H);
+        }
+        function onMouseDown(e){
+            e.preventDefault();
+            if(gameRunning && !victoryState && !gameOverFlag) shoot();
+        }
+        
+        window.addEventListener('keydown', handleKeyDown);
+        window.addEventListener('keyup', handleKeyUp);
+        canvas.addEventListener('mousemove', onMouseMove);
+        canvas.addEventListener('mousedown', onMouseDown);
+        canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+        document.getElementById('restartButton').addEventListener('click', () => restartGame());
+        document.getElementById('pistolBtn').addEventListener('click', () => { if(!victoryState && !gameOverFlag && gameRunning) { currentWeapon='pistol'; updateUI(); document.getElementById('pistolBtn').classList.add('active'); document.getElementById('akBtn').classList.remove('active'); } });
+        document.getElementById('akBtn').addEventListener('click', () => { if(!victoryState && !gameOverFlag && gameRunning) { currentWeapon='ak47'; updateUI(); document.getElementById('akBtn').classList.add('active'); document.getElementById('pistolBtn').classList.remove('active'); } });
+        
+    
+        restartGame();
+        
+        function gameLoop(){
+            updateGame();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+        gameLoop();
+    })();
+</script>
+</body>
+</html>
